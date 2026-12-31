@@ -1,3 +1,25 @@
+@if (!authInitialized()) {
+  <main class="auth-screen"><section class="auth-card" role="status">Connecting to the store securely…</section></main>
+} @else if (!currentUser()) {
+  <main class="auth-screen">
+    <form class="auth-card" (ngSubmit)="login()">
+      <span class="brand-mark">CS</span>
+      <p class="eyebrow">CONVENIENCE STORE</p>
+      <h1>Sign in</h1>
+      <p class="subheading">Use your employee account to access store operations.</p>
+      <label class="form-field">Username
+        <input [(ngModel)]="loginForm.username" name="username" autocomplete="username" required />
+      </label>
+      <label class="form-field">Password
+        <input [(ngModel)]="loginForm.password" name="password" type="password" autocomplete="current-password" required />
+      </label>
+      @if (loginError()) { <p class="form-error" role="alert">{{ loginError() }}</p> }
+      <button class="button button-primary auth-submit" type="submit" [disabled]="isLoggingIn()">
+        {{ isLoggingIn() ? 'Signing in…' : 'Sign in' }}
+      </button>
+    </form>
+  </main>
+} @else {
 <div class="app-shell">
   <aside class="sidebar">
     <a class="brand" href="/" aria-label="Convenience Store home">
@@ -5,10 +27,18 @@
       <span><strong>Convenience Store</strong><small>STORE MANAGEMENT</small></span>
     </a>
     <nav class="nav-links" aria-label="Main navigation">
-      <a class="nav-link active" href="#overview"><span class="nav-icon">◫</span>Overview</a>
+      @if (isAdmin()) {
+        <a class="nav-link active" href="#overview"><span class="nav-icon">◫</span>Overview</a>
+      }
       <a class="nav-link" href="#inventory"><span class="nav-icon">▤</span>Inventory</a>
       <a class="nav-link" href="#billing"><span class="nav-icon">▣</span>Billing</a>
-      <a class="nav-link" href="#sales"><span class="nav-icon">↗</span>Sales history</a>
+      @if (isAdmin()) {
+        <a class="nav-link" href="#analytics"><span class="nav-icon">▥</span>Analytics</a>
+        <a class="nav-link" href="#sales"><span class="nav-icon">↗</span>Sales history</a>
+        <a class="nav-link" href="#suppliers"><span class="nav-icon">⌂</span>Suppliers</a>
+        <a class="nav-link" href="#purchase-orders"><span class="nav-icon">⇄</span>Purchase orders</a>
+        <a class="nav-link" href="#employees"><span class="nav-icon">♙</span>Employees</a>
+      }
     </nav>
     <div class="sidebar-note">
       <span class="live-dot"></span>
@@ -36,11 +66,13 @@
             Connecting
           }
         </span>
-        <span class="avatar" aria-hidden="true">CS</span>
+        <span class="user-label">{{ currentUser()?.username }} · {{ currentUser()?.role }}</span>
+        <button class="button button-secondary logout-button" type="button" (click)="logout()">Log out</button>
       </div>
     </header>
 
     <div class="page-content">
+      @if (isAdmin()) {
       <section id="overview" class="page-heading">
         <div>
           <p class="eyebrow">YOUR STORE AT A GLANCE</p>
@@ -50,16 +82,26 @@
         <div class="today-chip"><span class="calendar-icon">▦</span><span>{{ todayLabel }}</span></div>
       </section>
 
-      <section class="metric-grid" aria-label="Store summary">
+      <section class="metric-grid alert-metric-grid" aria-label="Store alerts and summary">
         <article class="metric-card">
           <div class="metric-top"><span>Total products</span><span class="metric-icon icon-violet">▤</span></div>
           <strong class="metric-value">{{ products().length.toLocaleString('en-US') }}</strong>
           <span class="metric-caption">Products in your inventory</span>
         </article>
         <article class="metric-card">
-          <div class="metric-top"><span>Low-stock items</span><span class="metric-icon icon-amber">!</span></div>
+          <div class="metric-top"><span>Low stock</span><span class="metric-icon icon-amber">!</span></div>
           <strong class="metric-value">{{ lowStockProducts().length.toLocaleString('en-US') }}</strong>
-          <span class="metric-caption">Products below 10 units</span>
+          <span class="metric-caption">Products below threshold</span>
+        </article>
+        <article class="metric-card">
+          <div class="metric-top"><span>Expiring in 7 days</span><span class="metric-icon icon-amber">◷</span></div>
+          <strong class="metric-value">{{ expiringBatches().length.toLocaleString('en-US') }}</strong>
+          <span class="metric-caption">Stock batches nearing expiry</span>
+        </article>
+        <article class="metric-card">
+          <div class="metric-top"><span>Expired batches</span><span class="metric-icon icon-amber">!</span></div>
+          <strong class="metric-value">{{ expiredBatches().length.toLocaleString('en-US') }}</strong>
+          <span class="metric-caption">Excluded from checkout</span>
         </article>
         <article class="metric-card">
           <div class="metric-top"><span>Today's revenue</span><span class="metric-icon icon-green">$</span></div>
@@ -67,6 +109,70 @@
           <span class="metric-caption">From completed sales today</span>
         </article>
       </section>
+      }
+
+      @if (isAdmin()) {
+      <section id="analytics" class="analytics-section">
+        <div class="panel-heading analytics-heading">
+          <div>
+            <p class="eyebrow">PERFORMANCE</p>
+            <h2>Sales analytics</h2>
+          </div>
+          <span class="history-caption">Current day and month-to-date · transaction totals are all-time</span>
+        </div>
+        @if (salesAnalytics(); as analytics) {
+          <div class="analytics-metric-grid">
+            <article class="metric-card">
+              <span class="metric-caption">Daily revenue</span>
+              <strong class="metric-value">{{ money(analytics.summary.dailyRevenue) }}</strong>
+            </article>
+            <article class="metric-card">
+              <span class="metric-caption">Monthly revenue</span>
+              <strong class="metric-value">{{ money(analytics.summary.monthlyRevenue) }}</strong>
+            </article>
+            <article class="metric-card">
+              <span class="metric-caption">Daily gross profit</span>
+              <strong class="metric-value">{{ money(analytics.summary.dailyGrossProfit) }}</strong>
+            </article>
+            <article class="metric-card">
+              <span class="metric-caption">Monthly gross profit</span>
+              <strong class="metric-value">{{ money(analytics.summary.monthlyGrossProfit) }}</strong>
+            </article>
+            <article class="metric-card">
+              <span class="metric-caption">Total transactions</span>
+              <strong class="metric-value">{{ analytics.summary.totalTransactions.toLocaleString('en-US') }}</strong>
+            </article>
+            <article class="metric-card">
+              <span class="metric-caption">Average bill amount</span>
+              <strong class="metric-value">{{ money(analytics.summary.averageBillAmount) }}</strong>
+            </article>
+          </div>
+          <p class="analytics-note">Gross profit uses the purchase cost saved when each item was sold. Sales without a recorded cost are excluded.</p>
+          <div class="analytics-chart-grid">
+            <article class="panel analytics-chart-panel">
+              <div class="panel-heading compact-heading">
+                <div><p class="eyebrow">MONTH TO DATE</p><h3>Top 5 selling products</h3></div>
+              </div>
+              <div class="chart-container"><canvas #topSellingChart aria-label="Top five products by units sold"></canvas></div>
+            </article>
+            <article class="panel analytics-chart-panel">
+              <div class="panel-heading compact-heading">
+                <div><p class="eyebrow">KNOWN COSTS · MONTH TO DATE</p><h3>Top 5 profitable products</h3></div>
+              </div>
+              <div class="chart-container"><canvas #topProfitableChart aria-label="Top five products by gross profit"></canvas></div>
+            </article>
+            <article class="panel analytics-chart-panel category-chart-panel">
+              <div class="panel-heading compact-heading">
+                <div><p class="eyebrow">MONTH TO DATE</p><h3>Category-wise sales</h3></div>
+              </div>
+              <div class="chart-container"><canvas #categorySalesChart aria-label="Sales by product category"></canvas></div>
+            </article>
+          </div>
+        } @else {
+          <div class="panel analytics-loading" role="status">Loading sales analytics…</div>
+        }
+      </section>
+      }
 
       <section class="work-grid">
         <article id="inventory" class="panel inventory-panel">
@@ -75,9 +181,11 @@
               <p class="eyebrow">CATALOG</p>
               <h2>Product inventory</h2>
             </div>
-            <button class="button button-primary" type="button" (click)="openProductDialog()">
-              <span>＋</span> Add product
-            </button>
+            @if (isAdmin()) {
+              <button class="button button-primary" type="button" (click)="openProductDialog()">
+                <span>＋</span> Add product
+              </button>
+            }
           </div>
           <div class="table-toolbar">
             <label class="search-box">
@@ -98,7 +206,7 @@
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>Product</th><th>Price</th><th>In stock</th><th>Status</th><th>Actions</th></tr>
+                <tr><th>Product</th><th>Selling price</th><th>In stock</th><th>Status</th><th>Actions</th></tr>
               </thead>
               <tbody>
                 @for (product of filteredProducts(); track product.id) {
@@ -109,11 +217,11 @@
                         <span class="product-name" [title]="product.name">{{ product.name }}</span>
                       </div>
                     </td>
-                    <td>{{ money(product.price) }}</td>
-                    <td><span class="stock-number" [class.low]="product.quantity < lowStockThreshold">{{ product.quantity }}</span></td>
+                    <td>{{ money(product.sellingPrice) }}</td>
+                    <td><span class="stock-number" [class.low]="product.quantity < product.lowStockThreshold">{{ product.quantity }}</span></td>
                     <td>
-                      <span class="status-pill" [class.low]="product.quantity < lowStockThreshold">
-                        {{ product.quantity < lowStockThreshold ? 'Low stock' : 'In stock' }}
+                      <span class="status-pill" [class.low]="product.quantity < product.lowStockThreshold" [class.inactive]="!product.active">
+                        {{ !product.active ? 'Inactive' : product.quantity < product.lowStockThreshold ? 'Low stock' : 'In stock' }}
                       </span>
                     </td>
                     <td>
@@ -121,12 +229,14 @@
                         <button
                           class="mini-button add-to-cart"
                           type="button"
-                          [disabled]="product.quantity < 1"
+                          [disabled]="product.quantity < 1 || !product.active"
                           (click)="addToCart(product)"
                         >Add to cart</button>
-                        <button class="mini-button" type="button" (click)="openStockDialog(product)">Receive</button>
-                        <button class="mini-button" type="button" (click)="openProductDialog(product)">Edit</button>
-                        <button class="mini-button delete-button" type="button" (click)="deleteProduct(product)">Delete</button>
+                        @if (isAdmin()) {
+                          <button class="mini-button" type="button" (click)="openStockDialog(product)">Receive</button>
+                          <button class="mini-button" type="button" (click)="openProductDialog(product)">Edit</button>
+                          <button class="mini-button delete-button" type="button" (click)="deleteProduct(product)">Delete</button>
+                        }
                       </div>
                     </td>
                   </tr>
@@ -139,12 +249,13 @@
         </article>
 
         <aside class="right-column">
+          @if (isAdmin()) {
           <article class="panel alerts-panel">
             <div class="panel-heading compact-heading">
               <div><p class="eyebrow">NEEDS ATTENTION</p><h2>Low-stock alerts</h2></div>
               <span class="alert-badge">{{ lowStockProducts().length }}</span>
             </div>
-            <p class="panel-description">Items with fewer than 10 units remaining.</p>
+            <p class="panel-description">Items below their configured reorder threshold.</p>
             @if (lowStockProducts().length) {
               <ul class="alert-list">
                 @for (product of lowStockProducts(); track product.id) {
@@ -152,7 +263,7 @@
                     <span class="product-avatar">{{ productInitial(product.name) }}</span>
                     <span class="alert-item-info">
                       <span class="alert-item-name" [title]="product.name">{{ product.name }}</span>
-                      <span class="alert-item-meta">{{ money(product.price) }} per unit</span>
+                      <span class="alert-item-meta">{{ money(product.sellingPrice) }} per unit · threshold {{ product.lowStockThreshold }}</span>
                     </span>
                     <span class="alert-quantity">{{ product.quantity }} left</span>
                   </li>
@@ -162,11 +273,74 @@
               <div class="empty-inline"><span class="checkmark">✓</span> All products are well stocked</div>
             }
           </article>
-
+          <article class="panel alerts-panel">
+            <div class="panel-heading compact-heading">
+              <div><p class="eyebrow">DATE SENSITIVE</p><h2>Expiry alerts</h2></div>
+              <span class="alert-badge" [class.expired-badge]="expiredBatches().length > 0">
+                {{ expiringBatches().length + expiredBatches().length }}
+              </span>
+            </div>
+            @if (expiredBatches().length) {
+              <p class="panel-description expiry-danger">Expired stock is excluded from sales and should be removed from shelves.</p>
+              <ul class="alert-list">
+                @for (batch of expiredBatches(); track batch.batchId) {
+                  <li class="alert-item expiry-alert">
+                    <span class="alert-item-info">
+                      <span class="alert-item-name">{{ batch.productName }}</span>
+                      <span class="alert-item-meta">Expired {{ batch.expiryDate }}</span>
+                    </span>
+                    <span class="alert-quantity">{{ batch.quantity }} units</span>
+                  </li>
+                }
+              </ul>
+            }
+            @if (expiringBatches().length) {
+              <p class="panel-description">Batches expiring today through the next 7 days.</p>
+              <ul class="alert-list">
+                @for (batch of expiringBatches(); track batch.batchId) {
+                  <li class="alert-item expiry-alert">
+                    <span class="alert-item-info">
+                      <span class="alert-item-name">{{ batch.productName }}</span>
+                      <span class="alert-item-meta">Expires {{ batch.expiryDate }}</span>
+                    </span>
+                    <span class="alert-quantity">{{ batch.quantity }} units</span>
+                  </li>
+                }
+              </ul>
+            }
+            @if (!expiringBatches().length && !expiredBatches().length) {
+              <div class="empty-inline"><span class="checkmark">✓</span> No expiry alerts</div>
+            }
+          </article>
+          }
           <article id="billing" class="panel cart-panel">
             <div class="panel-heading compact-heading">
               <div><p class="eyebrow">NEW TRANSACTION</p><h2>Billing cart</h2></div>
               <span class="cart-count">{{ cartItemCount() }} {{ cartItemCount() === 1 ? 'item' : 'items' }}</span>
+            </div>
+            <div class="barcode-entry">
+              <label for="billing-barcode">Scan product barcode</label>
+              <div class="barcode-input-row">
+                <input
+                  #barcodeInput
+                  id="billing-barcode"
+                  [(ngModel)]="barcodeValue"
+                  name="billingBarcode"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  aria-describedby="barcode-hint barcode-feedback"
+                  placeholder="Scan or enter a barcode"
+                  (keydown)="onBarcodeKeydown($event)"
+                />
+                <button class="button button-secondary" type="button" (click)="scanBarcode()">Add</button>
+              </div>
+              <p id="barcode-hint" class="barcode-hint">Scanner input is submitted with Enter.</p>
+              @if (barcodeError()) {
+                <p id="barcode-feedback" class="barcode-message error" role="alert">{{ barcodeError() }}</p>
+              } @else if (barcodeFeedback()) {
+                <p id="barcode-feedback" class="barcode-message" role="status">{{ barcodeFeedback() }}</p>
+              }
             </div>
             @if (cartLines().length) {
               <div class="cart-items">
@@ -174,7 +348,7 @@
                   <div class="cart-line">
                     <div>
                       <span class="cart-line-name" [title]="line.product.name">{{ line.product.name }}</span>
-                      <span class="cart-line-price">{{ money(line.product.price) }} each</span>
+                      <span class="cart-line-price">{{ money(line.product.sellingPrice) }} each</span>
                     </div>
                     <div class="quantity-controls">
                       <button
@@ -202,24 +376,228 @@
                 <span>Add products from inventory to start a bill.</span>
               </div>
             }
+            <div class="checkout-options">
+              <label>
+                Discount
+                <input
+                  [(ngModel)]="discount"
+                  name="checkoutDiscount"
+                  type="number"
+                  min="0"
+                  [max]="cartSubtotal()"
+                  step="0.01"
+                />
+              </label>
+              <label>
+                Payment method
+                <select [(ngModel)]="paymentMethod" name="paymentMethod">
+                  <option value="CASH">Cash</option>
+                  <option value="CARD">Card</option>
+                  <option value="MOBILE">Mobile</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </label>
+            </div>
+            <form class="receipt-lookup" (ngSubmit)="lookupReceipt()">
+              <label>View a saved receipt by sale number
+                <input [(ngModel)]="receiptLookupId" name="receiptLookupId" type="number" min="1" step="1" required />
+              </label>
+              <button class="mini-button" type="submit">View receipt</button>
+            </form>
             <div class="cart-summary">
               <div><span>Subtotal</span><strong>{{ money(cartSubtotal()) }}</strong></div>
-              <div><span>Tax <small>(8.25%)</small></span><strong>{{ money(cartTax()) }}</strong></div>
-              <div class="cart-total"><span>Estimated total</span><strong>{{ money(cartSubtotal() + cartTax()) }}</strong></div>
+              <div><span>Discount</span><strong>−{{ money(discount) }}</strong></div>
+              <div class="cart-total"><span>Due before tax</span><strong>{{ money(cartSubtotal() - discount) }}</strong></div>
             </div>
             <button
               class="button button-primary checkout-button"
               type="button"
-              [disabled]="cartLines().length === 0 || isCheckingOut()"
+              [disabled]="cartLines().length === 0 || isCheckingOut() || discount < 0 || discount > cartSubtotal()"
               (click)="checkout()"
             >
               {{ isCheckingOut() ? 'Processing...' : 'Complete checkout' }} <span>→</span>
             </button>
-            <p class="cart-footnote">Final totals are calculated securely by the billing API.</p>
+            <p class="cart-footnote">Tax is applied by product category. Final totals are calculated by the billing API.</p>
           </article>
         </aside>
       </section>
 
+      @if (isAdmin()) {
+      <section id="suppliers" class="panel management-section">
+        <div class="panel-heading">
+          <div><p class="eyebrow">PROCUREMENT</p><h2>Suppliers</h2></div>
+        </div>
+        <div class="management-grid">
+          <form class="management-form" (ngSubmit)="saveSupplier()">
+            <h3>{{ supplierEditingId === null ? 'Add supplier' : 'Update supplier' }}</h3>
+            <label class="form-field">Supplier name
+              <input [(ngModel)]="supplierForm.name" name="supplierName" maxlength="120" required />
+            </label>
+            <label class="form-field">Contact person
+              <input [(ngModel)]="supplierForm.contactName" name="supplierContact" maxlength="120" />
+            </label>
+            <div class="form-row">
+              <label class="form-field">Email
+                <input [(ngModel)]="supplierForm.email" name="supplierEmail" type="email" maxlength="160" />
+              </label>
+              <label class="form-field">Phone
+                <input [(ngModel)]="supplierForm.phone" name="supplierPhone" maxlength="40" />
+              </label>
+            </div>
+            <label class="form-field">Address
+              <input [(ngModel)]="supplierForm.address" name="supplierAddress" maxlength="240" />
+            </label>
+            <div class="dialog-actions">
+              <button class="button button-primary" type="submit">
+                {{ supplierEditingId === null ? 'Add supplier' : 'Save supplier' }}
+              </button>
+              @if (supplierEditingId !== null) {
+                <button class="button button-secondary" type="button" (click)="supplierEditingId = null; supplierForm = {name: '', contactName: '', email: '', phone: '', address: ''}">Cancel</button>
+              }
+            </div>
+          </form>
+          <div class="table-wrap">
+            <table class="management-table">
+              <thead><tr><th>Supplier</th><th>Contact</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody>
+                @for (supplier of suppliers(); track supplier.id) {
+                  <tr>
+                    <td><strong>{{ supplier.name }}</strong><small class="table-secondary">{{ supplier.email || supplier.phone || 'No contact details' }}</small><small class="table-secondary">{{ supplier.address || '' }}</small></td>
+                    <td>{{ supplier.contactName || '—' }}</td>
+                    <td>{{ supplier.active ? 'Active' : 'Inactive' }}</td>
+                    <td><div class="row-actions">
+                      <button class="mini-button" type="button" (click)="editSupplier(supplier)">Edit</button>
+                      <button class="mini-button" type="button" (click)="viewSupplierHistory(supplier)">Order history</button>
+                    </div></td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="4" class="table-empty-cell">No suppliers added.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+        @if (supplierHistoryName()) {
+          <div class="supplier-history">
+            <h3>Purchase history · {{ supplierHistoryName() }}</h3>
+            @for (order of supplierHistory(); track order.id) {
+              <div class="history-row"><strong>{{ order.orderNumber }}</strong><span>{{ dateTime(order.createdAt) }}</span><span>{{ order.status }}</span></div>
+            } @empty {
+              <p class="panel-description">No purchase orders recorded for this supplier.</p>
+            }
+          </div>
+        }
+      </section>
+
+      <section id="purchase-orders" class="panel management-section">
+        <div class="panel-heading">
+          <div><p class="eyebrow">REPLENISHMENT</p><h2>Purchase orders</h2></div>
+        </div>
+        <form class="purchase-order-form" (ngSubmit)="createPurchaseOrder()">
+          <h3>Create purchase order</h3>
+          <label class="form-field">Supplier
+            <select [(ngModel)]="purchaseOrderSupplierId" name="purchaseOrderSupplier" required>
+              <option value="">Select supplier</option>
+              @for (supplier of suppliers(); track supplier.id) {
+                @if (supplier.active) { <option [value]="supplier.id">{{ supplier.name }}</option> }
+              }
+            </select>
+          </label>
+          <div class="form-row purchase-order-line-inputs">
+            <label class="form-field">Product
+              <select [(ngModel)]="purchaseOrderItemForm.productId" name="purchaseOrderProduct">
+                <option value="">Select product</option>
+                @for (product of products(); track product.id) {
+                  <option [value]="product.id">{{ product.name }}</option>
+                }
+              </select>
+            </label>
+            <label class="form-field">Quantity
+              <input [(ngModel)]="purchaseOrderItemForm.quantity" name="purchaseOrderQuantity" type="number" min="1" step="1" />
+            </label>
+            <label class="form-field">Unit cost
+              <input [(ngModel)]="purchaseOrderItemForm.unitCost" name="purchaseOrderUnitCost" type="number" min="0" step="0.01" />
+            </label>
+            <button class="button button-secondary add-order-line" type="button" (click)="addPurchaseOrderItem()">Add item</button>
+          </div>
+          @if (purchaseOrderDraftItems().length) {
+            <ul class="draft-order-items">
+              @for (item of purchaseOrderDraftItems(); track item.productId) {
+                <li><span>{{ productName(item.productId) }} · {{ item.quantity }} × {{ money(item.unitCost) }}</span>
+                  <button class="mini-button delete-button" type="button" (click)="removePurchaseOrderItem(item.productId)">Remove</button></li>
+              }
+            </ul>
+          }
+          <button class="button button-primary" type="submit" [disabled]="!purchaseOrderDraftItems().length">Create order</button>
+        </form>
+        <div class="purchase-order-list">
+          @for (order of purchaseOrders(); track order.id) {
+            <article class="purchase-order-card">
+              <div class="panel-heading">
+                <div><strong>{{ order.orderNumber }}</strong><span class="table-secondary">{{ order.supplierName }} · {{ dateTime(order.createdAt) }}</span></div>
+                <span class="status-pill" [class.low]="order.status === 'PARTIALLY_RECEIVED'">{{ order.status }}</span>
+              </div>
+              <ul class="draft-order-items">
+                @for (item of order.items; track item.id) {
+                  <li><span>{{ item.productName }} · {{ item.quantityReceived }}/{{ item.quantityOrdered }} received · {{ money(item.unitCost) }} each</span>
+                    @if (item.quantityOutstanding > 0) { <span class="table-secondary">{{ item.quantityOutstanding }} outstanding</span> }
+                  </li>
+                }
+              </ul>
+              @if (order.status !== 'RECEIVED') {
+                <button class="mini-button" type="button" (click)="openPurchaseOrderReceipt(order)">Receive shipment</button>
+              }
+            </article>
+          } @empty {
+            <div class="empty-inline">No purchase orders created.</div>
+          }
+        </div>
+      </section>
+
+      <section id="employees" class="panel management-section">
+        <div class="panel-heading">
+          <div><p class="eyebrow">ACCESS CONTROL</p><h2>Employees</h2></div>
+        </div>
+        <form class="employee-form" (ngSubmit)="createEmployee()">
+          <label class="form-field">Username
+            <input [(ngModel)]="employeeForm.username" name="employeeUsername" minlength="3" maxlength="64" required />
+          </label>
+          <label class="form-field">Temporary password
+            <input [(ngModel)]="employeeForm.password" name="employeePassword" type="password" minlength="12" maxlength="72" required />
+          </label>
+          <label class="form-field">Role
+            <select [(ngModel)]="employeeForm.role" name="employeeRole">
+              <option value="CASHIER">Cashier</option>
+              <option value="ADMIN">Admin</option>
+            </select>
+          </label>
+          <button class="button button-primary" type="submit">Create employee</button>
+        </form>
+        <div class="table-wrap">
+          <table class="management-table">
+            <thead><tr><th>Username</th><th>Role</th><th>Enabled</th><th>Created</th></tr></thead>
+            <tbody>
+              @for (employee of employees(); track employee.id) {
+                <tr>
+                  <td>{{ employee.username }}</td>
+                  <td>
+                    <select [ngModel]="employee.role" (ngModelChange)="updateEmployee(employee, {role: $event})" [name]="'employee-role-' + employee.id">
+                      <option value="CASHIER">Cashier</option><option value="ADMIN">Admin</option>
+                    </select>
+                  </td>
+                  <td><input type="checkbox" [checked]="employee.enabled" (change)="changeEmployeeEnabled(employee, $event)" [attr.aria-label]="'Enable ' + employee.username" /></td>
+                  <td>{{ dateTime(employee.createdAt) }}</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="4" class="table-empty-cell">No employee accounts are available.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+      }
+
+      @if (isAdmin()) {
       <section id="sales" class="panel sales-panel">
         <div class="panel-heading">
           <div><p class="eyebrow">RECENT ACTIVITY</p><h2>Sales history</h2></div>
@@ -247,10 +625,47 @@
           </table>
         </div>
       </section>
+      }
       <footer class="page-footer">Convenience Store Management <span>•</span> Powered by your store API</footer>
     </div>
   </main>
 </div>
+
+<dialog #receiptDialog class="receipt-dialog" aria-label="Customer receipt">
+  @if (receipt(); as issuedReceipt) {
+    <article class="receipt">
+      <header class="receipt-heading">
+        <p class="eyebrow">CUSTOMER RECEIPT</p>
+        <h2>{{ issuedReceipt.storeName || 'Convenience Store' }}</h2>
+        <p>Bill #{{ issuedReceipt.billNumber || issuedReceipt.id }}</p>
+        <p>{{ dateTime(issuedReceipt.createdAt) }}</p>
+      </header>
+      <div class="receipt-items">
+        @for (item of issuedReceipt.items; track $index) {
+          <div class="receipt-item">
+            <div class="receipt-item-main">
+              <strong>{{ item.productName }}</strong>
+              <span>{{ item.quantity }} × {{ money(item.unitPrice) }}</span>
+              <span>{{ item.taxCategory || 'STANDARD' }} tax ({{ percent(item.taxRate) }}): {{ money(item.taxAmount) }}</span>
+            </div>
+            <strong>{{ money(item.lineTotal) }}</strong>
+          </div>
+        }
+      </div>
+      <div class="receipt-totals">
+        <div><span>Subtotal</span><strong>{{ money(issuedReceipt.subtotal) }}</strong></div>
+        <div><span>Discount</span><strong>−{{ money(issuedReceipt.discount) }}</strong></div>
+        <div><span>Tax</span><strong>{{ money(issuedReceipt.tax) }}</strong></div>
+        <div class="receipt-total"><span>Total</span><strong>{{ money(issuedReceipt.total) }}</strong></div>
+      </div>
+      <p class="receipt-payment">Payment method: {{ issuedReceipt.paymentMethod || 'CASH' }}</p>
+      <footer class="receipt-actions">
+        <button class="button button-secondary" type="button" (click)="closeReceipt()">Close</button>
+        <button class="button button-primary" type="button" (click)="printReceipt()">Print Receipt</button>
+      </footer>
+    </article>
+  }
+</dialog>
 
 <dialog #productDialog class="product-dialog" (click)="closeDialogOnBackdrop($event)">
   <form #productForm="ngForm" (ngSubmit)="saveProduct()">
@@ -274,10 +689,21 @@
     </label>
     <div class="form-row">
       <label class="form-field">
-        Price
+        Purchase price
         <input
-          [(ngModel)]="form.price"
-          name="price"
+          [(ngModel)]="form.purchasePrice"
+          name="purchasePrice"
+          type="number"
+          min="0"
+          step="0.01"
+          placeholder="Optional"
+        />
+      </label>
+      <label class="form-field">
+        Selling price
+        <input
+          [(ngModel)]="form.sellingPrice"
+          name="sellingPrice"
           type="number"
           min="0.01"
           step="0.01"
@@ -285,8 +711,48 @@
           placeholder="0.00"
         />
       </label>
+    </div>
+    <label class="form-field">
+      Barcode
+      <input [(ngModel)]="form.barcode" name="barcode" maxlength="64" placeholder="Optional; must be unique" />
+    </label>
+    <div class="form-row">
       <label class="form-field">
-        Quantity
+        Brand
+        <input [(ngModel)]="form.brand" name="brand" maxlength="120" placeholder="Optional" />
+      </label>
+      <label class="form-field">
+        Supplier
+        <input [(ngModel)]="form.supplier" name="supplier" maxlength="120" placeholder="Optional" />
+      </label>
+    </div>
+    <label class="form-field">
+      Tax category
+      <input [(ngModel)]="form.taxCategory" name="taxCategory" maxlength="32" required placeholder="STANDARD" />
+    </label>
+    <label class="form-field">
+      Product category
+      <input [(ngModel)]="form.category" name="category" maxlength="80" required placeholder="Uncategorized" />
+    </label>
+    @if (editingId === null) {
+    <div class="form-row">
+      <label class="form-field">
+        Default expiry for initial stock
+        <input [(ngModel)]="form.expiryDate" name="expiryDate" type="date" />
+      </label>
+      <label class="form-field">
+        Low-stock threshold
+        <input [(ngModel)]="form.lowStockThreshold" name="lowStockThreshold" type="number" min="0" step="1" required />
+      </label>
+    </div>
+    }
+    <label class="form-field checkbox-field">
+      <input [(ngModel)]="form.active" name="active" type="checkbox" />
+      Active and available for sale
+    </label>
+    @if (editingId === null) {
+      <label class="form-field">
+        Initial stock quantity
         <input
           [(ngModel)]="form.quantity"
           name="quantity"
@@ -297,7 +763,9 @@
           placeholder="0"
         />
       </label>
-    </div>
+    } @else {
+      <p class="panel-description">Existing stock is tracked by batch. Use stock receiving or a purchase order to adjust inventory.</p>
+    }
     @if (formError()) {
       <p class="form-error" role="alert">{{ formError() }}</p>
     }
@@ -337,6 +805,14 @@
         placeholder="Enter delivery quantity"
       />
     </label>
+    <div class="form-row">
+      <label class="form-field">Batch expiry date
+        <input [(ngModel)]="stockForm.expiryDate" name="batchExpiryDate" type="date" />
+      </label>
+      <label class="form-field">Purchase cost per unit
+        <input [(ngModel)]="stockForm.purchasePrice" name="batchPurchasePrice" type="number" min="0" step="0.01" placeholder="Uses saved product cost if blank" />
+      </label>
+    </div>
     @if (formError()) {
       <p class="form-error" role="alert">{{ formError() }}</p>
     }
@@ -349,6 +825,51 @@
   </form>
 </dialog>
 
+<dialog #purchaseOrderDialog class="product-dialog" aria-label="Receive purchase order">
+  <form (ngSubmit)="receivePurchaseOrder()">
+    <div class="dialog-heading">
+      <div><p class="eyebrow">INCOMING DELIVERY</p><h2>Receive {{ receivingPurchaseOrder?.orderNumber }}</h2></div>
+      <button class="icon-button" type="button" aria-label="Close dialog" (click)="closePurchaseOrderReceipt()">×</button>
+    </div>
+    @if (receivingPurchaseOrder) {
+      <p class="panel-description">Enter quantities from this shipment; quantities not entered remain outstanding.</p>
+      @for (item of receivingPurchaseOrder.items; track item.id) {
+        @if (item.quantityOutstanding > 0) {
+          <div class="receipt-line-form">
+            <strong>{{ item.productName }}</strong>
+            <span class="table-secondary">{{ item.quantityOutstanding }} outstanding · {{ money(item.unitCost) }} each</span>
+            <div class="form-row">
+              <label class="form-field">Quantity received
+                <input
+                  type="number"
+                  min="1"
+                  [max]="item.quantityOutstanding"
+                  step="1"
+                  [ngModel]="receiptLineForms()[item.id]?.quantity"
+                  (ngModelChange)="updateReceiptLine(item.id, 'quantity', $event)"
+                  [name]="'received-quantity-' + item.id"
+                />
+              </label>
+              <label class="form-field">Batch expiry date
+                <input
+                  type="date"
+                  [ngModel]="receiptLineForms()[item.id]?.expiryDate"
+                  (ngModelChange)="updateReceiptLine(item.id, 'expiryDate', $event)"
+                  [name]="'received-expiry-' + item.id"
+                />
+              </label>
+            </div>
+          </div>
+        }
+      }
+    }
+    <div class="dialog-actions">
+      <button class="button button-secondary" type="button" (click)="closePurchaseOrderReceipt()">Cancel</button>
+      <button class="button button-primary" type="submit">Save received stock</button>
+    </div>
+  </form>
+</dialog>
+
 <div class="toast-region" aria-live="polite" aria-atomic="true">
   @for (toast of toasts(); track toast.id) {
     <div class="toast" [class.error]="toast.type === 'error'" [class.success]="toast.type === 'success'" role="status">
@@ -356,3 +877,4 @@
     </div>
   }
 </div>
+}
